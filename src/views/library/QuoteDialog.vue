@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import { getHotelQuotes, listHotelSuppliers } from '@/api/hotel'
 import type { DailyQuote, HotelItem, HotelQuoteResult, HotelSupplierOption } from '@/api/hotel'
 import MoneyText from '@/components/MoneyText.vue'
+import { addDays, todayStr, toDateStr, validateStayDates } from '@/utils/date'
 import { breakfastText } from '@/utils/dict'
 
 const props = defineProps<{
@@ -18,13 +19,6 @@ const visible = computed({
   get: () => props.modelValue,
   set: (v: boolean) => emit('update:modelValue', v),
 })
-
-function toDateStr(d: Date): string {
-  const y = d.getFullYear()
-  const m = `${d.getMonth() + 1}`.padStart(2, '0')
-  const day = `${d.getDate()}`.padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
 
 const loading = ref(false)
 const result = ref<HotelQuoteResult | null>(null)
@@ -40,16 +34,35 @@ const form = ref({
 
 /** 把"今天/明天"重置为默认值 */
 function resetForm() {
-  const today = new Date()
-  const tomorrow = new Date(today.getTime() + 86400000)
+  const today = todayStr()
   form.value = {
-    check_in: toDateStr(today),
-    check_out: toDateStr(tomorrow),
+    check_in: today,
+    check_out: addDays(today, 1),
     supplier_ids: [],
     room_type_id: '',
     room_type_name: '',
   }
 }
+
+/** 入住日期：不得早于今天（日历层面直接禁用过去日期） */
+function disabledCheckIn(date: Date): boolean {
+  return toDateStr(date) < todayStr()
+}
+
+/** 离店日期：必须晚于入住日期（未选入住时，至少晚于今天） */
+function disabledCheckOut(date: Date): boolean {
+  return toDateStr(date) <= (form.value.check_in || todayStr())
+}
+
+// 入住日期后移导致离店不再晚于入住时，自动顺延一天，避免表单停留在非法区间
+watch(
+  () => form.value.check_in,
+  (checkIn) => {
+    if (checkIn && (!form.value.check_out || form.value.check_out <= checkIn)) {
+      form.value.check_out = addDays(checkIn, 1)
+    }
+  },
+)
 
 async function loadSuppliers() {
   if (!props.hotel) return
@@ -63,12 +76,9 @@ async function loadSuppliers() {
 
 async function search() {
   if (!props.hotel) return
-  if (!form.value.check_in || !form.value.check_out) {
-    ElMessage.warning('请选择入住与离店日期')
-    return
-  }
-  if (form.value.check_out <= form.value.check_in) {
-    ElMessage.warning('离店日期必须晚于入住日期')
+  const dateError = validateStayDates(form.value.check_in, form.value.check_out)
+  if (dateError) {
+    ElMessage.warning(dateError)
     return
   }
 
@@ -199,6 +209,8 @@ const hasRooms = computed(() => rows.value.length > 0)
           value-format="YYYY-MM-DD"
           placeholder="入住日期"
           :clearable="false"
+          :editable="false"
+          :disabled-date="disabledCheckIn"
           style="width: 148px"
         />
         <span class="quote__dash">至</span>
@@ -208,6 +220,8 @@ const hasRooms = computed(() => rows.value.length > 0)
           value-format="YYYY-MM-DD"
           placeholder="离店日期"
           :clearable="false"
+          :editable="false"
+          :disabled-date="disabledCheckOut"
           style="width: 148px"
         />
         <el-select
