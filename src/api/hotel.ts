@@ -137,6 +137,11 @@ export function listHotels(params: HotelQuery) {
   return get<PageData<HotelItem>>('/admin/hotels', params as Record<string, unknown>)
 }
 
+/** 母酒店详情：直连报价页展示「母酒店：xxx」用 */
+export function getHotelDetail(hotelId: number) {
+  return get<{ hotel: HotelItem; supplier_hotel_id: string | null }>(`/admin/hotels/${hotelId}`)
+}
+
 export function syncHotels(data: HotelSyncPayload = {}) {
   return post<HotelSyncResult>('/admin/hotels/sync', data)
 }

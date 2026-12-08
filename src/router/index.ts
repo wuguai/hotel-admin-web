@@ -20,6 +20,17 @@ const router = createRouter({
       meta: { title: '公共库管理', menuKey: 'library.list' },
     },
     {
+      path: '/library/quote/:hotelId',
+      name: 'library-quote',
+      component: () => import('@/views/library/QuoteView.vue'),
+      meta: {
+        title: '直连报价',
+        menuKey: 'library.list',
+        menuPath: '/library',
+        parentTitle: '公共库管理',
+      },
+    },
+    {
       path: '/order',
       name: 'order',
       component: () => import('@/views/order/OrderView.vue'),

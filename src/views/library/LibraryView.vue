@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { AxiosError } from 'axios'
 
@@ -10,7 +11,8 @@ import type { SupplierOption } from '@/api/supplier'
 import DataTable from '@/components/DataTable.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { HOTEL_STATUS, labelOf, tagOf } from '@/utils/dict'
-import QuoteDialog from './QuoteDialog.vue'
+
+const router = useRouter()
 
 const loading = ref(false)
 const rows = ref<HotelItem[]>([])
@@ -31,8 +33,6 @@ const suppliers = ref<SupplierOption[]>([])
 const syncing = ref(false)
 const syncProgress = ref('')
 
-const quoteVisible = ref(false)
-const quoteHotel = ref<HotelItem | null>(null)
 
 /** 供应商下拉走「引用读」接口，不再依赖供应商管理列表的 supplier.list */
 async function loadSuppliers() {
@@ -106,8 +106,7 @@ function onSizeChange(size: number) {
 }
 
 function openQuote(hotel: HotelItem) {
-  quoteHotel.value = hotel
-  quoteVisible.value = true
+  router.push({ name: 'library-quote', params: { hotelId: hotel.id } })
 }
 
 /**
@@ -364,7 +363,6 @@ onMounted(() => {
       </DataTable>
     </div>
 
-    <QuoteDialog v-model="quoteVisible" :hotel="quoteHotel" />
   </div>
 </template>
 

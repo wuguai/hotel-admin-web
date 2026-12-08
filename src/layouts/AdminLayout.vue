@@ -31,7 +31,9 @@ const ICONS: Record<string, unknown> = {
 }
 
 const pageTitle = computed(() => (route.meta.title as string) || '管理后台')
-const activePath = computed(() => route.path)
+/** 子页面（如直连报价）挂在所属菜单下，侧边栏仍高亮父菜单 */
+const parentTitle = computed(() => (route.meta.parentTitle as string) || '')
+const activePath = computed(() => (route.meta.menuPath as string) || route.path)
 
 onMounted(async () => {
   // 刷新后菜单与权限点需要重新拉取，否则侧边栏为空
@@ -92,7 +94,13 @@ async function onLogout() {
               <component :is="appStore.collapsed ? Expand : Fold" />
             </el-icon>
           </button>
-          <h1 class="adm-header__title">{{ pageTitle }}</h1>
+          <h1 class="adm-header__title">
+            <template v-if="parentTitle">
+              <span class="adm-header__crumb">{{ parentTitle }}</span>
+              <span class="adm-header__sep">/</span>
+            </template>
+            <span>{{ pageTitle }}</span>
+          </h1>
         </div>
 
         <div class="adm-header__right">
@@ -237,6 +245,17 @@ async function onLogout() {
     margin: 0;
     font-size: 16px;
     font-weight: 600;
+  }
+
+  &__crumb {
+    color: var(--adm-text-sub);
+    font-weight: 400;
+  }
+
+  &__sep {
+    margin: 0 6px;
+    color: var(--adm-text-sub);
+    font-weight: 400;
   }
 
   &__user {
