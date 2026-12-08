@@ -152,7 +152,7 @@ async function pollTasks(taskIds: number[]): Promise<PollOutcome> {
 async function onSync() {
   try {
     await ElMessageBox.confirm(
-      '将从已启用的供应商拉取酒店列表与详情，覆盖母酒店的名称、地址、坐标、电话，并把供应商下架的酒店同步为下架。是否继续？',
+      '将从已启用的供应商拉取酒店列表、详情与房型，覆盖母酒店的名称、地址、坐标、电话，并把供应商下架的酒店同步为下架。是否继续？',
       '母酒店信息同步',
       { type: 'warning', confirmButtonText: '开始同步', cancelButtonText: '取消' },
     )
