@@ -5,7 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { AxiosError } from 'axios'
 
 import { getHotelSyncTask, listHotels, syncHotels } from '@/api/hotel'
-import type { HotelItem, HotelQuery } from '@/api/hotel'
+import type { HotelItem, HotelQuery, SyncTaskItem } from '@/api/hotel'
 import { listSupplierOptions } from '@/api/supplier'
 import type { SupplierOption } from '@/api/supplier'
 import DataTable from '@/components/DataTable.vue'
@@ -109,6 +109,45 @@ function openQuote(hotel: HotelItem) {
   router.push({ name: 'library-quote', params: { hotelId: hotel.id } })
 }
 
+/** 同步任务类型：与后端 `SyncTaskType` 对齐（models/enums.py） */
+const SYNC_TASK_TYPE = {
+  HOTEL_ID_LIST: 1,
+  HOTEL_DETAIL: 2,
+  ROOM_TYPE: 3,
+} as const
+
+/**
+ * 汇总三条任务的成功/失败数。
+ *
+ * 「酒店 ID 列表」与「酒店详情」跑的是同一批酒店，直接把两者的 success_count
+ * 相加会让酒店数翻倍（83 家会显示成 166），所以**每个供应商只取一个酒店口径**
+ * （两者取较大值，防止某一步少处理了几家）；房型按「条」单独统计，不与酒店混算。
+ */
+function summarizeTasks(tasks: SyncTaskItem[]): { hotel: number; roomType: number; fail: number } {
+  const hotelBySupplier = new Map<number, number>()
+  const hotelFailBySupplier = new Map<number, number>()
+  let roomType = 0
+  let roomTypeFail = 0
+
+  for (const task of tasks) {
+    const success = task.success_count ?? 0
+    const fail = task.fail_count ?? 0
+    if (task.task_type === SYNC_TASK_TYPE.ROOM_TYPE) {
+      roomType += success
+      roomTypeFail += fail
+      continue
+    }
+    const isHotelTask =
+      task.task_type === SYNC_TASK_TYPE.HOTEL_ID_LIST || task.task_type === SYNC_TASK_TYPE.HOTEL_DETAIL
+    if (!isHotelTask) continue
+    hotelBySupplier.set(task.supplier_id, Math.max(hotelBySupplier.get(task.supplier_id) ?? 0, success))
+    hotelFailBySupplier.set(task.supplier_id, Math.max(hotelFailBySupplier.get(task.supplier_id) ?? 0, fail))
+  }
+
+  const sum = (map: Map<number, number>) => [...map.values()].reduce((a, b) => a + b, 0)
+  return { hotel: sum(hotelBySupplier), roomType, fail: sum(hotelFailBySupplier) + roomTypeFail }
+}
+
 /**
  * 轮询同步任务直到全部结束。
  *
@@ -116,7 +155,7 @@ function openQuote(hotel: HotelItem) {
  * 重试一次直到 120 秒超时，既刷屏又让按钮一直转圈。
  */
 type PollOutcome =
-  | { kind: 'done'; success: number; fail: number }
+  | { kind: 'done'; hotel: number; roomType: number; fail: number }
   | { kind: 'timeout' | 'denied' | 'missing' | 'error' }
 
 async function pollTasks(taskIds: number[]): Promise<PollOutcome> {
@@ -129,11 +168,7 @@ async function pollTasks(taskIds: number[]): Promise<PollOutcome> {
       failures = 0
       const pending = tasks.filter((t) => t.status === 0 || t.status === 1)
       if (!pending.length) {
-        return {
-          kind: 'done',
-          success: tasks.reduce((sum, t) => sum + (t.success_count ?? 0), 0),
-          fail: tasks.reduce((sum, t) => sum + (t.fail_count ?? 0), 0),
-        }
+        return { kind: 'done', ...summarizeTasks(tasks) }
       }
       syncProgress.value = `同步中：${taskIds.length - pending.length}/${taskIds.length} 个任务已完成`
     } catch (err) {
@@ -174,7 +209,9 @@ async function onSync() {
 
     const outcome = await pollTasks(taskIds)
     if (outcome.kind === 'done') {
-      ElMessage.success(`同步完成：成功 ${outcome.success} 家，失败 ${outcome.fail} 家`)
+      ElMessage.success(
+        `同步完成：酒店 ${outcome.hotel} 家、房型 ${outcome.roomType} 条，失败 ${outcome.fail} 项`,
+      )
     } else if (outcome.kind === 'timeout') {
       ElMessage.info('同步任务已提交，仍在后台执行，可稍后刷新查看')
     } else if (outcome.kind === 'denied') {
